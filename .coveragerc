@@ -5,3 +5,7 @@ omit = site-packages
 
 [html]
 directory = coverage
+
+[report]
+exclude_also =
+    @abc\.abstractmethod

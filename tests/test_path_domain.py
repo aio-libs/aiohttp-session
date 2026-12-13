@@ -126,3 +126,17 @@ async def test_invalidate_with_same_path_domain(aiohttp_client: AiohttpClient) -
     assert morsel["httponly"]
     assert "/anotherpath" == morsel["path"]
     assert "127.0.0.1" == morsel["domain"]
+
+
+def test_cookie_params() -> None:
+    storage = SimpleCookieStorage(
+        max_age=10, path="/anotherpath", domain="127.0.0.1", samesite="Strict"
+    )
+    assert storage.cookie_params == {
+        "domain": "127.0.0.1",
+        "max_age": 10,
+        "path": "/anotherpath",
+        "secure": None,
+        "httponly": True,
+        "samesite": "Strict",
+    }

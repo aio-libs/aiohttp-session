@@ -34,6 +34,16 @@ def unused_port() -> int:  # pragma: no cover
     return port
 
 
+def _container_ip(
+    docker: DockerClient, container: docker_models.containers.Container
+) -> str:
+    # Docker 29 (API 1.52) omits the deprecated top-level NetworkSettings.IPAddress.
+    inspection = docker.api.inspect_container(container.id)
+    networks = inspection["NetworkSettings"]["Networks"]
+    ip: str = next(iter(networks.values()))["IPAddress"]
+    return ip
+
+
 @pytest.fixture(scope="session")
 def session_id() -> str:
     """Unique session identifier, random string."""
@@ -75,8 +85,7 @@ async def redis_server(  # type: ignore[misc]  # No docker types.
     if sys.platform.startswith("darwin"):  # pragma: no cover
         host = "0.0.0.0"
     else:
-        inspection = docker.api.inspect_container(container.id)
-        host = inspection["NetworkSettings"]["IPAddress"]
+        host = _container_ip(docker, container)
         port = 6379
 
     delay = 0.1
@@ -148,8 +157,7 @@ async def memcached_server(  # type: ignore[misc]  # No docker types.
     if sys.platform.startswith("darwin"):  # pragma: no cover
         host = "0.0.0.0"
     else:
-        inspection = docker.api.inspect_container(container.id)
-        host = inspection["NetworkSettings"]["IPAddress"]
+        host = _container_ip(docker, container)
         port = 11211
 
     delay = 0.1

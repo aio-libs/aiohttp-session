@@ -1,5 +1,10 @@
 .. towncrier release notes start
 
+Unreleased
+==========
+
+* Dropped support for Python 3.10 and older. Started testing on 3.14 and 3.15.
+
 2.12.1 (2024-09-25)
 ===================
 

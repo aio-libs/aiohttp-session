@@ -24,6 +24,7 @@ class _CookieParams(TypedDict, total=False):
 
 class SessionData(TypedDict, total=False):
     created: int
+    last_visit: int
     session: dict[str, Any]
 
 
@@ -45,15 +46,23 @@ class Session(MutableMapping[str, Any]):
         self._new = new if data != {} else True
         self._max_age = max_age
         created = data.get("created", None) if data else None
+        # Data saved by older versions has no "last_visit".
+        last_visit = data.get("last_visit", created) if data else None
         session_data = data.get("session", None) if data else None
         now = int(time.time())
-        age = now - created if created else now
+        age = now - last_visit if last_visit is not None else now
         if max_age is not None and age > max_age:
             session_data = None
+            created = None
+            last_visit = None
         if self._new or created is None:
             self._created = now
         else:
             self._created = created
+        if self._new or last_visit is None:
+            self._last_visit = now
+        else:
+            self._last_visit = last_visit
 
         if session_data is not None:
             self._mapping.update(session_data)
@@ -119,12 +128,12 @@ class Session(MutableMapping[str, Any]):
     def __setitem__(self, key: str, value: Any) -> None:
         self._mapping[key] = value
         self._changed = True
-        self._created = int(time.time())
+        self._last_visit = int(time.time())
 
     def __delitem__(self, key: str) -> None:
         del self._mapping[key]
         self._changed = True
-        self._created = int(time.time())
+        self._last_visit = int(time.time())
 
 
 SESSION_KEY = "aiohttp_session"
@@ -250,7 +259,11 @@ class AbstractStorage(metaclass=abc.ABCMeta):
         if session.empty:
             return {}
 
-        return {"created": session.created, "session": session._mapping}
+        return {
+            "created": session.created,
+            "last_visit": session._last_visit,
+            "session": session._mapping,
+        }
 
     async def new_session(self) -> Session:
         return Session(None, data=None, new=True, max_age=self.max_age)

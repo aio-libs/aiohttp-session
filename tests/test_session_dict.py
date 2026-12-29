@@ -1,6 +1,7 @@
 import time
 from collections.abc import MutableMapping
 from typing import Any, cast
+from unittest import mock
 
 import pytest
 
@@ -137,6 +138,84 @@ def test_operations() -> None:
     assert list(s) == []
     assert "foo" not in s
     assert "key" not in s
+
+
+def test_created_is_kept_on_change() -> None:
+    created = int(time.time()) - 1000
+    last_visit = created + 100
+    session_data: SessionData = {
+        "session": {"key": 123},
+        "created": created,
+        "last_visit": last_visit,
+    }
+    s = Session("test_identity", data=session_data, new=False)
+    s["key"] = 456
+    assert s.created == created
+    assert s._last_visit > last_visit
+
+    del s["key"]
+    assert s.created == created
+    assert s._last_visit > last_visit
+
+    # An expired session starts again with fresh created and last_visit.
+    s = Session("test_identity", data=session_data, new=False, max_age=10)
+    assert s.empty
+    assert s.created > created
+    assert s._last_visit == s.created
+
+
+def test_last_visit_idle_timeout_and_legacy_fallback() -> None:
+    now = int(time.time())
+
+    # Active session stays alive past max_age from created, keeping created.
+    old_created = now - 1000
+    recent_visit = now - 5
+    s = Session(
+        "test_identity",
+        data={
+            "session": {"key": 123},
+            "created": old_created,
+            "last_visit": recent_visit,
+        },
+        new=False,
+        max_age=60,
+    )
+    assert s["key"] == 123
+    assert s.created == old_created
+    assert s._last_visit == recent_visit
+
+    # Legacy data without last_visit falls back to created.
+    s = Session(
+        "test_identity",
+        data={"session": {"key": 123}, "created": recent_visit},
+        new=False,
+        max_age=60,
+    )
+    assert s["key"] == 123
+    assert s.created == recent_visit
+    assert s._last_visit == recent_visit
+
+    s = Session(
+        "test_identity",
+        data={"session": {"key": 123}, "created": old_created},
+        new=False,
+        max_age=10,
+    )
+    assert s.empty
+    assert s.created > old_created
+    assert s._last_visit == s.created
+
+    # Epoch timestamp 0 is not treated as missing.
+    with mock.patch("time.time", return_value=5.0):
+        s = Session(
+            "test_identity",
+            data={"session": {"key": 123}, "created": 0, "last_visit": 0},
+            new=False,
+            max_age=10,
+        )
+        assert s["key"] == 123
+        assert s.created == 0
+        assert s._last_visit == 0
 
 
 def test_change() -> None:
